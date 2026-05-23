@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PageReader</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Noto+Sans+KR:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #f4efe6;
+    --paper: #faf7f2;
+    --ink: #1c1814;
+    --ink-mid: #4a4540;
+    --ink-faint: #9a948e;
+    --border: #d8d0c4;
+    --accent: #2c2018;
+    --gold: #b8913a;
+    --nav-h: 72px;
+    --header-h: 52px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden; /* NO SCROLL — paged only */
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Noto Serif KR', serif;
+  }
+
+  /* ── HEADER ── */
+  #header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--header-h);
+    background: var(--accent);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 10px;
+    z-index: 200;
+  }
+
+  #app-title {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-weight: 300;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(240,230,210,0.55);
+    white-space: nowrap;
+  }
+
+  #source-chip {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px;
+    color: rgba(240,230,210,0.75);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 11px;
+    padding: 3px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+  }
+
+  #settings-toggle {
+    margin-left: auto;
+    background: none;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 4px;
+    color: rgba(240,230,210,0.6);
+    font-size: 13px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-family: 'Noto Sans KR', sans-serif;
+  }
+
+  /* ── SETTINGS PANEL ── */
+  #settings-panel {
+    position: fixed;
+    top: var(--header-h);
+    right: 0;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 0 8px;
+    padding: 12px 16px;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 190;
+    box-shadow: -2px 4px 12px rgba(0,0,0,0.1);
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 12px;
+    color: var(--ink-mid);
+    min-width: 200px;
+  }
+  #settings-panel.open { display: flex; }
+  #settings-panel label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #settings-panel select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    font-size: 12px;
+    padding: 3px 6px;
+    color: var(--ink-mid);
+  }
+  #settings-panel input[type=range] { accent-color: var(--accent); width: 90px; }
+
+  /* ── VIEWPORT (reading area) ── */
+  #viewport {
+    position: fixed;
+    top: var(--header-h);
+    bottom: var(--nav-h);
+    left: 0; right: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-start;
+  }
+
+  #page-content {
+    width: 100%;
+    height: 100%;
+    padding: 20px 28px 12px;
+    overflow: hidden;
+    font-size: 17px;
+    line-height: 1.9;
+    color: var(--ink);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  #page-content p { margin-bottom: 0.9em; }
+  #page-content h1, #page-content h2, #page-content h3 {
+    margin: 0.8em 0 0.4em;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+  #page-content h1 { font-size: 1.25em; }
+  #page-content h2 { font-size: 1.1em; }
+  #page-content h3 { font-size: 1em; }
+  #page-content a { color: var(--ink); text-decoration-color: var(--border); }
+  #page-content img { max-width: 100%; border-radius: 3px; margin: 0.3em 0; }
+  #page-content blockquote {
+    border-left: 3px solid var(--gold);
+    padding-left: 12px;
+    color: var(--ink-mid);
+    margin: 0.6em 0;
+  }
+  #page-content table {
+    width: 100%; border-collapse: collapse;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 0.85em; margin: 0.5em 0;
+  }
+  #page-content th, #page-content td {
+    border: 1px solid var(--border); padding: 4px 8px;
+  }
+  #page-content th { background: #ede8df; font-weight: 500; }
+
+  /* ── WELCOME SCREEN ── */
+  #welcome {
+    position: fixed;
+    top: var(--header-h); bottom: var(--nav-h);
+    left: 0; right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 24px;
+    text-align: center;
+  }
+  #welcome h2 {
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--ink-mid);
+    line-height: 1.5;
+  }
+  #welcome p {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 13px;
+    color: var(--ink-faint);
+    line-height: 1.8;
+  }
+  .welcome-step {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    text-align: left;
+    width: 100%;
+    max-width: 420px;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 13px;
+    color: var(--ink-mid);
+    line-height: 1.7;
+  }
+  .welcome-step strong { color: var(--ink); }
+  .step-num {
+    display: inline-block;
+    width: 20px; height: 20px;
+    background: var(--accent);
+    color: #e8dcc8;
+    border-radius: 50%;
+    font-size: 11px;
+    text-align: center;
+    line-height: 20px;
+    margin-right: 6px;
+    font-weight: 500;
+  }
+
+  /* PASTE BUTTON on welcome */
+  #paste-btn {
+    background: var(--accent);
+    color: #e8dcc8;
+    border: none;
+    border-radius: 6px;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px;
+    padding: 12px 28px;
+    cursor: pointer;
+  }
+
+  /* PASTE OVERLAY */
+  #paste-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(28,24,20,0.6);
+    z-index: 300;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  #paste-overlay.open { display: flex; }
+  #paste-box {
+    background: var(--paper);
+    border-radius: 10px;
+    padding: 20px;
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 80vh;
+  }
+  #paste-box h3 {
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  #paste-textarea {
+    width: 100%;
+    height: 200px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: 'Noto Serif KR', serif;
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--ink);
+    resize: none;
+    outline: none;
+  }
+  #paste-textarea:focus { border-color: var(--accent); }
+  .paste-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .paste-actions button {
+    border-radius: 5px;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 13px;
+    padding: 8px 18px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--paper);
+    color: var(--ink-mid);
+  }
+  .paste-actions .primary {
+    background: var(--accent);
+    color: #e8dcc8;
+    border-color: var(--accent);
+  }
+
+  /* ── NAV BAR ── */
+  #nav-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    height: var(--nav-h);
+    background: var(--paper);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    gap: 10px;
+    z-index: 200;
+  }
+
+  .nav-btn {
+    background: var(--accent);
+    color: #e8dcc8;
+    border: none;
+    border-radius: 8px;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 16px;
+    font-weight: 500;
+    width: 96px;
+    height: 48px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+  .nav-btn:disabled { opacity: 0.2; cursor: default; }
+  .nav-btn:not(:disabled):active { opacity: 0.7; }
+
+  #page-info {
+    flex: 1;
+    text-align: center;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 12px;
+    color: var(--ink-faint);
+    line-height: 1.5;
+  }
+  #page-info strong { color: var(--ink-mid); font-size: 15px; font-weight: 500; }
+
+  /* progress */
+  #progress-bar {
+    position: absolute;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--gold);
+    transition: width 0.25s;
+  }
+
+  /* ── HISTORY TABS ── */
+  #history-bar {
+    position: fixed;
+    top: var(--header-h);
+    left: 0; right: 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    display: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+    z-index: 150;
+    white-space: nowrap;
+    padding: 0 8px;
+  }
+  #history-bar::-webkit-scrollbar { display: none; }
+
+  .hist-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    font-family: 'Noto Sans KR', sans-serif;
+    font-size: 11px;
+    color: var(--ink-faint);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s;
+    vertical-align: top;
+  }
+  .hist-tab:hover { color: var(--ink-mid); }
+  .hist-tab.active { color: var(--ink); border-bottom-color: var(--gold); }
+  .hist-tab .close-x {
+    font-size: 12px;
+    opacity: 0.4;
+    padding: 0 2px;
+  }
+  .hist-tab .close-x:hover { opacity: 1; }
+
+  @media (max-width: 500px) {
+    #page-content { padding: 16px 18px 10px; }
+    .nav-btn { width: 80px; font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <span id="app-title">PageReader</span>
+  <span id="source-chip">시작 화면</span>
+  <button id="settings-toggle" onclick="toggleSettings()">설정 ⚙</button>
+</div>
+
+<!-- SETTINGS PANEL -->
+<div id="settings-panel">
+  <label>글자 크기
+    <span style="display:flex;align-items:center;gap:6px">
+      <input type="range" id="font-size" min="13" max="26" value="17" oninput="applySettings()">
+      <span id="fs-val" style="min-width:20px">17</span>
+    </span>
+  </label>
+  <label>줄 간격
+    <select id="line-height" onchange="applySettings()">
+      <option value="1.6">좁게</option>
+      <option value="1.9" selected>보통</option>
+      <option value="2.2">넓게</option>
+    </select>
+  </label>
+  <label>여백
+    <select id="padding" onchange="applySettings()">
+      <option value="12px 16px">좁게</option>
+      <option value="20px 28px" selected>보통</option>
+      <option value="28px 42px">넓게</option>
+    </select>
+  </label>
+</div>
+
+<!-- HISTORY TABS -->
+<div id="history-bar" id="hist-bar"></div>
+
+<!-- VIEWPORT -->
+<div id="viewport" style="display:none">
+  <div id="page-content"></div>
+</div>
+
+<!-- WELCOME -->
+<div id="welcome">
+  <h2>책처럼 읽는 리더</h2>
+  <div class="welcome-step">
+    <span class="step-num">1</span> 읽고 싶은 <strong>사이트를 브라우저에서 열기</strong>
+  </div>
+  <div class="welcome-step">
+    <span class="step-num">2</span> 북마크바의 <strong>「리더로 보내기」</strong> 버튼 클릭
+  </div>
+  <div class="welcome-step">
+    <span class="step-num">3</span> 이 리더로 자동 전환 — <strong>버튼으로 페이지 넘기기</strong>
+  </div>
+  <p>또는 텍스트를 직접 붙여넣어도 돼요</p>
+  <button id="paste-btn" onclick="openPaste()">📋 텍스트 붙여넣기</button>
+</div>
+
+<!-- PASTE OVERLAY -->
+<div id="paste-overlay">
+  <div id="paste-box">
+    <h3>텍스트 붙여넣기</h3>
+    <textarea id="paste-textarea" placeholder="사이트에서 복사한 텍스트를 여기에 붙여넣으세요..."></textarea>
+    <div class="paste-actions">
+      <button onclick="closePaste()">취소</button>
+      <button class="primary" onclick="readPasted()">읽기 시작</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAV BAR -->
+<div id="nav-bar">
+  <div id="progress-bar"></div>
+  <button class="nav-btn" id="prev-btn" onclick="changePage(-1)" disabled>◀ 이전</button>
+  <div id="page-info">시작 화면</div>
+  <button class="nav-btn" id="next-btn" onclick="changePage(1)" disabled>다음 ▶</button>
+</div>
+
+<script>
+// ══════════════════════════════════════
+// STATE
+// ══════════════════════════════════════
+let pages = [];
+let currentPage = 0;
+let history_tabs = []; // [{id, title, source, pages, page}]
+let currentTabId = null;
+let tabCounter = 0;
+
+// ══════════════════════════════════════
+// SETTINGS
+// ══════════════════════════════════════
+function applySettings() {
+  const fs = document.getElementById('font-size').value;
+  const lh = document.getElementById('line-height').value;
+  const pd = document.getElementById('padding').value;
+  document.getElementById('fs-val').textContent = fs;
+  const pc = document.getElementById('page-content');
+  pc.style.fontSize = fs + 'px';
+  pc.style.lineHeight = lh;
+  pc.style.padding = pd;
+  // After font/size change, re-paginate if needed
+  if (pages.length > 0) {
+    // We store raw html per tab — re-split
+    const tab = history_tabs.find(t => t.id === currentTabId);
+    if (tab) {
+      const savedPage = currentPage;
+      buildPagesFromHtml(tab.rawHtml, false);
+      currentPage = Math.min(savedPage, pages.length - 1);
+      renderPage();
+    }
+  }
+}
+
+function toggleSettings() {
+  document.getElementById('settings-panel').classList.toggle('open');
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#settings-panel') && !e.target.closest('#settings-toggle')) {
+    document.getElementById('settings-panel').classList.remove('open');
+  }
+});
+
+// ══════════════════════════════════════
+// PAGE SPLITTING — height-based
+// ══════════════════════════════════════
+function buildPagesFromHtml(html, isNew) {
+  // Render offscreen to measure actual height
+  const viewH = document.getElementById('viewport').offsetHeight;
+  const pc = document.getElementById('page-content');
+  const style = window.getComputedStyle(pc);
+  const paddingV = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  const availH = viewH - paddingV - 8; // 8px buffer
+
+  // Parse nodes
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const nodes = [...doc.body.childNodes];
+
+  // Measure helper — clone into hidden div
+  const measurer = document.createElement('div');
+  measurer.style.cssText = `
+    position:absolute; visibility:hidden; pointer-events:none;
+    width:${pc.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px;
+    font-size:${style.fontSize};
+    line-height:${style.lineHeight};
+    font-family:${style.fontFamily};
+    word-break:keep-all;
+    overflow-wrap:break-word;
+  `;
+  document.body.appendChild(measurer);
+
+  const result = [];
+  let current = document.createElement('div');
+  let currentH = 0;
+
+  for (const node of nodes) {
+    const clone = node.cloneNode(true);
+    measurer.innerHTML = '';
+    const test = document.createElement('div');
+    test.innerHTML = current.innerHTML;
+    const testNode = clone.cloneNode(true);
+    test.appendChild(testNode);
+    measurer.appendChild(test);
+    const testH = measurer.scrollHeight;
+
+    if (testH > availH && current.innerHTML.trim()) {
+      // Save current page, start new
+      result.push(current.innerHTML);
+      current = document.createElement('div');
+      current.appendChild(clone.cloneNode(true));
+      measurer.innerHTML = '';
+      const fresh = document.createElement('div');
+      fresh.appendChild(clone.cloneNode(true));
+      measurer.appendChild(fresh);
+      currentH = measurer.scrollHeight;
+    } else {
+      current.appendChild(clone.cloneNode(true));
+      currentH = testH;
+    }
+  }
+  if (current.innerHTML.trim()) result.push(current.innerHTML);
+
+  document.body.removeChild(measurer);
+  pages = result.length > 0 ? result : ['<p>(내용 없음)</p>'];
+  if (isNew) currentPage = 0;
+}
+
+// ══════════════════════════════════════
+// RENDER
+// ══════════════════════════════════════
+function renderPage() {
+  document.getElementById('welcome').style.display = 'none';
+  document.getElementById('viewport').style.display = 'flex';
+
+  document.getElementById('page-content').innerHTML = pages[currentPage] || '';
+  document.getElementById('page-content').querySelectorAll('img').forEach(img => {
+    img.onerror = () => img.remove();
+  });
+
+  document.getElementById('prev-btn').disabled = currentPage === 0;
+  document.getElementById('next-btn').disabled = currentPage === pages.length - 1;
+
+  document.getElementById('page-info').innerHTML =
+    `<strong>${currentPage + 1}</strong> / ${pages.length}`;
+
+  const pct = ((currentPage + 1) / pages.length * 100).toFixed(1);
+  document.getElementById('progress-bar').style.width = pct + '%';
+
+  // Save position to tab
+  const tab = history_tabs.find(t => t.id === currentTabId);
+  if (tab) { tab.pages = pages; tab.page = currentPage; }
+}
+
+function changePage(dir) {
+  const next = currentPage + dir;
+  if (next < 0 || next >= pages.length) return;
+  currentPage = next;
+  renderPage();
+}
+
+// ══════════════════════════════════════
+// TABS / HISTORY
+// ══════════════════════════════════════
+function addTab(title, source, rawHtml) {
+  const id = ++tabCounter;
+  buildPagesFromHtml(rawHtml, true);
+  const tab = { id, title, source, rawHtml, pages: [...pages], page: 0 };
+  history_tabs.push(tab);
+  currentTabId = id;
+  renderHistoryBar();
+  document.getElementById('source-chip').textContent = source;
+  renderPage();
+}
+
+function switchTab(id) {
+  const tab = history_tabs.find(t => t.id === id);
+  if (!tab) return;
+  currentTabId = id;
+  pages = tab.pages;
+  currentPage = tab.page;
+  document.getElementById('source-chip').textContent = tab.source;
+  renderHistoryBar();
+  renderPage();
+}
+
+function closeTab(id, e) {
+  e.stopPropagation();
+  history_tabs = history_tabs.filter(t => t.id !== id);
+  if (history_tabs.length === 0) {
+    currentTabId = null;
+    pages = [];
+    document.getElementById('viewport').style.display = 'none';
+    document.getElementById('welcome').style.display = 'flex';
+    document.getElementById('page-info').textContent = '시작 화면';
+    document.getElementById('source-chip').textContent = '시작 화면';
+    document.getElementById('prev-btn').disabled = true;
+    document.getElementById('next-btn').disabled = true;
+    document.getElementById('progress-bar').style.width = '0';
+    document.getElementById('history-bar').style.display = 'none';
+    return;
+  }
+  if (currentTabId === id) {
+    switchTab(history_tabs[history_tabs.length - 1].id);
+  } else {
+    renderHistoryBar();
+  }
+}
+
+function renderHistoryBar() {
+  const bar = document.getElementById('history-bar');
+  if (history_tabs.length === 0) { bar.style.display = 'none'; return; }
+  bar.style.display = 'block';
+  bar.innerHTML = '';
+  history_tabs.forEach(tab => {
+    const el = document.createElement('div');
+    el.className = 'hist-tab' + (tab.id === currentTabId ? ' active' : '');
+    el.onclick = () => switchTab(tab.id);
+    el.innerHTML = `
+      <span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${tab.title}</span>
+      <span class="close-x" onclick="closeTab(${tab.id}, event)">✕</span>
+    `;
+    bar.appendChild(el);
+  });
+
+  // adjust viewport top if history bar visible
+  const barH = bar.offsetHeight || 32;
+  document.getElementById('viewport').style.top = (52 + barH) + 'px';
+  document.getElementById('welcome').style.top = (52 + barH) + 'px';
+}
+
+// ══════════════════════════════════════
+// RECEIVE FROM BOOKMARKLET
+// ══════════════════════════════════════
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'pagereader') {
+    const { html, title, source } = e.data;
+    addTab(title || source, source || '외부 페이지', html);
+  }
+});
+
+// Also receive via URL hash (for same-device bookmarklet)
+window.addEventListener('hashchange', tryReadHash);
+window.addEventListener('load', tryReadHash);
+
+function tryReadHash() {
+  const hash = location.hash;
+  if (!hash.startsWith('#data=')) return;
+  try {
+    const raw = decodeURIComponent(hash.slice(6));
+    const payload = JSON.parse(raw);
+    location.hash = '';
+    addTab(payload.title || payload.source, payload.source, payload.html);
+  } catch(e) {}
+}
+
+// Also: localStorage-based handoff (bookmarklet writes, reader reads)
+function checkLocalStorage() {
+  try {
+    const raw = localStorage.getItem('pagereader_incoming');
+    if (!raw) return;
+    localStorage.removeItem('pagereader_incoming');
+    const payload = JSON.parse(raw);
+    addTab(payload.title || payload.source, payload.source, payload.html);
+  } catch(e) {}
+}
+setInterval(checkLocalStorage, 800);
+checkLocalStorage();
+
+// ══════════════════════════════════════
+// PASTE
+// ══════════════════════════════════════
+function openPaste() {
+  document.getElementById('paste-overlay').classList.add('open');
+  setTimeout(() => document.getElementById('paste-textarea').focus(), 100);
+}
+function closePaste() {
+  document.getElementById('paste-overlay').classList.remove('open');
+}
+function readPasted() {
+  const text = document.getElementById('paste-textarea').value.trim();
+  if (!text) return;
+  closePaste();
+  const html = text.split(/\n\n+/)
+    .map(p => `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+  addTab('붙여넣기', '직접 입력', html);
+}
+
+// ══════════════════════════════════════
+// KEYBOARD
+// ══════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') changePage(1);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') changePage(-1);
+});
+
+// Touch swipe
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; }, {passive:true});
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 60) changePage(dx < 0 ? 1 : -1);
+}, {passive:true});
+</script>
+</body>
+</html>
